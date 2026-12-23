@@ -1,0 +1,10 @@
+{
+  "name": "provably-fair-verifier",
+  "version": "1.0.0",
+  "description": "Dependency-free provably fair verifier for casino originals: Dice, Limbo, Coin Flip, Crash, Plinko, Mines, Keno (HMAC-SHA256).",
+  "main": "pf.js",
+  "scripts": { "test": "node test/test.js" },
+  "keywords": ["provably-fair", "hmac-sha256", "crash", "dice", "mines", "plinko", "keno", "limbo", "casino", "verifier"],
+  "homepage": "https://lumenbet.io/provably-fair",
+  "license": "MIT"
+}
