@@ -6,6 +6,7 @@
  *   hash2     = HMAC-SHA256(serverSeed, clientSeed + ":" + nonce + ":1")           (Plinko > 8 rows, Keno)
  *   commitment = SHA-256(serverSeed)                                              (the hash shown before play)
  *   Crash round = HMAC-SHA256(roundServerSeed, String(roundNumber))
+ *   Crashbomb and Pool rounds use the round's own server seed, client seed and nonce 0
  * Seeds are used as UTF-8 text exactly as shown, not hex-decoded.
  */
 (function (root) {
@@ -144,12 +145,86 @@
     return nums.slice(0, count);
   }
 
-  var EDGES = { dice: 0.02, limbo: 0.02, coinflip: 0.01, crash: 0.03, mines: 0.02, plinko: 0.02, keno: 0.04 };
+  // Baccarat: six cards are drawn from the hash, 4 hex chars each. Player gets
+  // cards 0, 1 (and 4), Banker gets 2, 3 (and 5), by the standard third-card rules.
+  var RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"], SUITS = ["H", "D", "C", "S"];
+
+  function cardValue(card) {
+    var i = RANKS.indexOf(card.slice(0, -1));
+    return i >= 9 ? 0 : i + 1;
+  }
+
+  function handScore(cards) {
+    var sum = 0;
+    for (var i = 0; i < cards.length; i++) sum += cardValue(cards[i]);
+    return sum % 10;
+  }
+
+  function baccarat(h) {
+    var c = [];
+    for (var i = 0; i < 6; i++) {
+      var v = parseInt(h.substring(i * 4, i * 4 + 4), 16) % 52;
+      c.push(RANKS[v % 13] + SUITS[Math.floor(v / 13)]);
+    }
+    var player = [c[0], c[1]], banker = [c[2], c[3]];
+    var ps = handScore(player), bs = handScore(banker);
+    if (ps < 8 && bs < 8) {
+      var bankerDraws = bs <= 5;
+      if (ps <= 5) {
+        player.push(c[4]);
+        var t = cardValue(c[4]);
+        bankerDraws = bs <= 2 || (bs === 3 && t !== 8) || (bs === 4 && t >= 2 && t <= 7) ||
+          (bs === 5 && t >= 4 && t <= 7) || (bs === 6 && (t === 6 || t === 7));
+      }
+      if (bankerDraws) banker.push(c[5]);
+    }
+    ps = handScore(player); bs = handScore(banker);
+    return { player: player, banker: banker, playerScore: ps, bankerScore: bs,
+             winner: ps > bs ? "PLAYER" : bs > ps ? "BANKER" : "TIE" };
+  }
+
+  // Prism: for each of the 9 levels, the three safe slots (0-2 steady, 3-4 bold).
+  function prism(h) {
+    var block = h, blockIndex = 0, offset = 0;
+    function draw(n) {
+      var limit = Math.floor(4294967296 / n) * n;
+      for (;;) {
+        if (offset + 8 > block.length) { block = hmacSha256(block, String(++blockIndex)); offset = 0; }
+        var w = u32(block, offset);
+        offset += 8;
+        if (w < limit) return w % n;  // the few values above the limit are skipped, so every slot is equally likely
+      }
+    }
+    var levels = [];
+    for (var i = 0; i < 9; i++) {
+      var steady = [0, 1, 2], safe = [];
+      safe.push(steady.splice(draw(3), 1)[0]);
+      safe.push(steady.splice(draw(2), 1)[0]);
+      safe.push(3 + draw(2));
+      levels.push(safe.sort(function (a, b) { return a - b; }));
+    }
+    return levels;
+  }
+
+  // Crashbomb: the multiplier the bomb was set to when the round opened.
+  function crashbomb(h, edge) {
+    var keep = (10000 - Math.round(edge * 10000)) / 10000;
+    return Math.max(Math.floor(10000 * ((4294967296 / (u32(h, 0) + 1)) * keep)), 10000) / 10000;
+  }
+
+  // Pool: the winning position inside the pot, in the smallest unit of the
+  // currency. 64-bit arithmetic, so it takes the pot as text and returns text.
+  function pool(h, totalPot) {
+    return (BigInt("0x" + h.substring(0, 16)) % BigInt(totalPot)).toString();
+  }
+
+  var EDGES = { dice: 0.02, limbo: 0.02, coinflip: 0.01, crash: 0.03, mines: 0.02, plinko: 0.02, keno: 0.04, crashbomb: 0.02 };
 
   root.PF = {
     sha256: sha256, hmacSha256: hmacSha256,
     dice: dice, limbo: limbo, coinflip: coinflip, crash: crash,
-    plinkoPath: plinkoPath, mines: mines, keno: keno, EDGES: EDGES,
+    plinkoPath: plinkoPath, mines: mines, keno: keno,
+    baccarat: baccarat, prism: prism, crashbomb: crashbomb, pool: pool, EDGES: EDGES,
     roundHashes: function (serverSeed, clientSeed, nonce) {
       return {
         hash: hmacSha256(serverSeed, clientSeed + ":" + nonce),

@@ -15,8 +15,12 @@ One JavaScript file, no dependencies, that recomputes the result of a provably f
 | Plinko | `PF.plinkoPath(hash, rows)` | left/right path, 8 to 16 rows |
 | Mines | `PF.mines(hash, mines, tiles)` | mine positions |
 | Keno | `PF.keno(hash, pool, count)` | drawn numbers |
+| Baccarat | `PF.baccarat(hash)` | both hands, scores and winner |
+| Prism | `PF.prism(hash)` | the safe slots on each of the 9 levels |
+| Crashbomb | `PF.crashbomb(hash, edge)` | the multiplier the bomb was set to |
+| Pool | `PF.pool(hash, totalPot)` | the winning position in the pot, in the currency's smallest unit |
 
-It covers these seven of [Lumenbet](https://lumenbet.io/provably-fair)'s in-house games. Our other originals are not in this file yet. Other casinos use the same idea with different formulas, so a round from another site will not match unless that site documents the same derivation.
+These are all eleven of [Lumenbet](https://lumenbet.io/provably-fair)'s in-house games. The web page above has the first seven for now. Other casinos use the same idea with different formulas, so a round from another site will not match unless that site documents the same derivation.
 
 ## The scheme
 
@@ -25,6 +29,7 @@ commitment = SHA-256(serverSeed)                        shown to you before you 
 hash       = HMAC-SHA256(serverSeed, clientSeed:nonce)  one per bet
 hash2      = HMAC-SHA256(serverSeed, clientSeed:nonce:1) extra bytes for Plinko over 8 rows and Keno
 crash      = HMAC-SHA256(roundServerSeed, roundNumber)  one per shared Crash round
+shared     = HMAC-SHA256(roundServerSeed, roundClientSeed:0)  one per Crashbomb or Pool round
 ```
 
 Seeds are used as UTF-8 text exactly as displayed, not hex-decoded. The casino commits to `serverSeed` by showing its SHA-256 before play; you choose `clientSeed`; `nonce` counts your bets. When the server seed is revealed you can check the commitment and recompute every round you played with it.
@@ -56,7 +61,7 @@ PF.mines(h.hash, 3, 25)
 node test/test.js
 ```
 
-`test/golden.json` holds vectors produced by the casino's server code for a fixed seed pair. The test recomputes every game for each nonce and compares. SHA-256 and HMAC are implemented in the file itself (FIPS 180-4), so the verifier does not depend on the page's crypto API.
+`test/golden.json` and `test/golden-table.json` hold vectors produced by the casino's server code for fixed seed pairs, plus ten real Crashbomb rounds. The test recomputes every game for each nonce and compares. SHA-256 and HMAC are implemented in the file itself (FIPS 180-4), so the verifier does not depend on the page's crypto API.
 
 ## Why this exists
 
