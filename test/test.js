@@ -28,5 +28,21 @@ var ch = PF.hmacSha256(g.serverSeed, String(g.crash.round));
 eq("crash hash", ch, g.crash.hash);
 eq("crash point", PF.crash(ch, 0.03), g.crash.point);
 
+var t = JSON.parse(load(typeof process !== "undefined" && process.env.PF_VECTORS || "test/golden-table.json"));
+t.rounds.forEach(function (r) {
+  var h = PF.roundHashes(t.serverSeed, t.clientSeed, r.nonce).hash, n = "nonce " + r.nonce + " ", b = PF.baccarat(h);
+  eq(n + "hash", h, r.hash);
+  eq(n + "baccarat", [b.player, b.banker, b.playerScore, b.bankerScore], [r.baccarat.player, r.baccarat.banker, r.baccarat.playerScore, r.baccarat.bankerScore]);
+  eq(n + "prism", PF.prism(h), r.prism);
+  eq(n + "crashbomb", Math.round(PF.crashbomb(h, 0.02) * 10000), Number(r.crashbombBps));
+  r.pool.forEach(function (p) { eq(n + "pool " + p[0], PF.pool(h, p[0]), p[1]); });
+});
+// Real finished Crashbomb rounds, as published on lumenbet.io
+t.crashbombRounds.forEach(function (r) {
+  var n = "crashbomb round " + r.roundNumber + " ";
+  eq(n + "commitment", PF.sha256(r.serverSeed), r.serverSeedHash);
+  eq(n + "bomb", Math.round(PF.crashbomb(PF.roundHashes(r.serverSeed, r.clientSeed, 0).hash, r.houseEdgeBps / 10000) * 10000), Number(r.bombMultiplierBps));
+});
+
 console.log(checks + " checks, " + fails + " failed");
 if (fails && typeof process !== "undefined") process.exit(1);
